@@ -1,0 +1,17 @@
+# Environment secrets
+.env
+.env.*
+
+# Allow the example template
+!.env.example
+
+# Python virtual environment and cache
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# IDE and OS files
+.vscode/
+.DS_Store
+Thumbs.db
