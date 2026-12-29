@@ -37,10 +37,10 @@ class Settings(BaseSettings):
     def postgres_url(self) -> str:
         password = quote_plus(self.postgres_password)
         return (
-            f"postgresql+psycopg://{self.postgres_user}:"
+            f"postgresql+pg8000://{self.postgres_user}:"
             f"{password}@{self.postgres_host}:"
             f"{self.postgres_port}/{self.postgres_db}"
-        )
+       )
 
     @property
     def mongo_url(self) -> str:

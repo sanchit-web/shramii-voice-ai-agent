@@ -14,7 +14,7 @@ pgvector
 
 # Database
 sqlalchemy
-psycopg[binary]
+pg8000
 pymongo
 
 # Validation and configuration
