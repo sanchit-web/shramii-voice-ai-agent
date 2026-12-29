@@ -1,14 +1,12 @@
-
 from typing import Any
 
 
 class DetailAgent:
     """
-    Manages follow-up conversations for appointment details.
+    Manages multi-turn appointment detail collection.
 
-    Accepts Hindi or English text and identifies which details
-    still need to be collected. Structured extraction is handled
-    separately in M9.
+    Receives structured information, preserves previously
+    collected details, and asks for missing information.
     """
 
     REQUIRED_FIELDS = {
@@ -40,7 +38,7 @@ class DetailAgent:
         self,
         extracted_details: dict[str, Any],
     ) -> str | None:
-        """Return a question for the next missing detail."""
+        """Ask for the next missing appointment detail."""
 
         missing = self.get_missing_fields(extracted_details)
 
@@ -48,6 +46,55 @@ class DetailAgent:
             return None
 
         return self.REQUIRED_FIELDS[missing[0]]
+
+    def merge_details(
+        self,
+        existing_details: dict[str, Any],
+        new_details: dict[str, Any],
+    ) -> dict[str, Any]:
+        """
+        Merge newly collected details without erasing
+        previously collected information with empty values.
+        """
+
+        merged = existing_details.copy()
+
+        for field in self.REQUIRED_FIELDS:
+            new_value = new_details.get(field)
+
+            if new_value is None:
+                continue
+
+            if isinstance(new_value, str) and not new_value.strip():
+                continue
+
+            merged[field] = new_value
+
+        return merged
+
+    def process_turn(
+        self,
+        existing_details: dict[str, Any],
+        new_details: dict[str, Any],
+    ) -> dict[str, Any]:
+        """
+        Process one conversation turn and determine
+        whether another question is required.
+        """
+
+        updated_details = self.merge_details(
+            existing_details,
+            new_details,
+        )
+
+        missing_fields = self.get_missing_fields(updated_details)
+
+        return {
+            "collected_details": updated_details,
+            "missing_fields": missing_fields,
+            "next_question": self.get_next_question(updated_details),
+            "is_complete": len(missing_fields) == 0,
+        }
 
     def is_collection_complete(
         self,
