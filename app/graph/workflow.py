@@ -15,7 +15,7 @@ from app.rag.answer_generator import rag_answer_generator
 from app.schemas.appointment import AppointmentDetails
 from app.schemas.call import CallAction, CallOutcome, CallStatus
 from app.schemas.decision import EscalationReason
-
+from app.schemas.call import CallInput
 from app.graph.state import AgentState
 
 
@@ -107,6 +107,9 @@ def calling_node(state: AgentState) -> dict:
     try:
         customer_id = state["customer_id"]
         call_input = state.get("call_input")
+
+        if isinstance(call_input, dict):
+            call_input = CallInput.model_validate(call_input)
 
         if call_input is None:
             raise ValueError("Call input is missing.")
@@ -236,8 +239,9 @@ def route_after_call(state: AgentState) -> str:
 # NODE 2: EXTRACTION AGENT
 # ---------------------------------------------------------
 
+
 def extraction_node(state: AgentState) -> dict:
-    """Extract structured appointment details from customer language."""
+    """Extract appointment details and detect urgent safety issues."""
 
     try:
         message = state.get("customer_message", "")
@@ -248,6 +252,22 @@ def extraction_node(state: AgentState) -> dict:
                 EscalationReason.AMBIGUOUS_INPUT,
                 "No customer message was provided for rescheduling.",
             )
+
+        # Check for urgent safety issues before normal extraction.
+        if detail_agent.detect_safety_issue(message):
+            return {
+                "requires_human": True,
+                "human_reason": (
+                    "Urgent safety issue detected in customer message."
+                ),
+                "final_message": (
+                    "A potential safety issue has been reported. "
+                    "Please stop using the appliance and keep away "
+                    "from it. Human assistance is being arranged."
+                ),
+                "current_step": "human_handoff",
+                "completed": True,
+            }
 
         existing = state.get("existing_details", {})
 
@@ -490,6 +510,7 @@ def route_after_decision(state: AgentState) -> str:
 # NODE 6: HUMAN HANDOFF
 # ---------------------------------------------------------
 
+
 def human_handoff_node(state: AgentState) -> dict:
     """Preserve and classify specific escalation reasons."""
 
@@ -522,9 +543,21 @@ def human_handoff_node(state: AgentState) -> dict:
             "human_reason",
             "The request requires human assistance.",
         )
-        escalation_reason = EscalationReason.OTHER
 
-    return _human_handoff(state, escalation_reason, reason)
+        escalation_reason = (
+            EscalationReason.SAFETY_RISK
+            if "safety" in reason.lower() or "urgent" in reason.lower()
+            else EscalationReason.OTHER
+        )
+
+    result = _human_handoff(state, escalation_reason, reason)
+
+    # Preserve the detailed safety instruction for the customer.
+    if escalation_reason == EscalationReason.SAFETY_RISK:
+        result["final_message"] = state.get("final_message") or result["final_message"]
+
+    return result
+
 
 
 # ---------------------------------------------------------
@@ -587,6 +620,20 @@ def route_after_detail_collection(state: AgentState) -> str:
 # BUILD LANGGRAPH WORKFLOW
 # ---------------------------------------------------------
 
+def route_initial_input(state: AgentState) -> str:
+    """Route workflow based on the type of incoming request."""
+
+    if state.get("call_input") is not None:
+        return "calling"
+
+    if state.get("customer_message"):
+        return "extract_details"
+
+    if state.get("question"):
+        return "rag"
+
+    return "human_handoff"
+
 def build_workflow():
     """Build and compile the Shramii customer service graph."""
 
@@ -600,7 +647,15 @@ def build_workflow():
     graph.add_node("human_handoff", human_handoff_node)
     graph.add_node("finalize", finalize_node)
 
-    graph.set_entry_point("calling")
+    graph.set_conditional_entry_point(
+    route_initial_input,
+    {
+        "calling": "calling",
+        "extract_details": "extract_details",
+        "rag": "rag",
+        "human_handoff": "human_handoff",
+    },
+)
 
     graph.add_conditional_edges(
         "calling",

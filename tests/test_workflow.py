@@ -5,9 +5,8 @@ import pytest
 
 from app.database.models import CallResponse, Customer
 from app.database.postgres import SessionLocal
-from app.graph.workflow import calling_node
+from app.graph.workflow import calling_node, workflow
 from app.schemas.call import CallAction, CallInput, CallStatus
-from app.graph.workflow import workflow
 from app.schemas.decision import EscalationReason
 from app.schemas.extraction import ExtractedAppointmentDetails
 from app.schemas.appointment import ApplianceType
@@ -69,8 +68,8 @@ def test_workflow_records_new_dnc_request(customer):
     assert result["completed"] is True
 
     db = SessionLocal()
-
     saved_customer = db.get(Customer, customer)
+
     assert saved_customer.do_not_call is True
 
     saved_response = db.query(CallResponse).filter(
@@ -81,13 +80,11 @@ def test_workflow_records_new_dnc_request(customer):
     assert saved_response.response_text == (
         "Customer requested no further calls."
     )
-
     db.close()
 
 
 def test_workflow_blocks_previously_opted_out_customer(customer):
     db = SessionLocal()
-
     saved_customer = db.get(Customer, customer)
     saved_customer.do_not_call = True
     db.commit()
@@ -119,8 +116,8 @@ def test_workflow_detects_hindi_dnc_request(customer):
     saved_customer = db.get(Customer, customer)
 
     assert saved_customer.do_not_call is True
-
     db.close()
+
 
 def test_workflow_routes_conflicting_details_to_human(
     customer, monkeypatch
@@ -140,7 +137,7 @@ def test_workflow_routes_conflicting_details_to_human(
             conflict_reason=(
                 "Customer provided contradictory appointment details."
             ),
-    )
+        )
 
     monkeypatch.setattr(
         extraction_agent,
@@ -164,4 +161,21 @@ def test_workflow_routes_conflicting_details_to_human(
     assert result["decision"].action.value == "human_handoff"
 
 
+def test_workflow_escalates_burning_smell_safety_issue():
+    state = {
+        "customer_id": 10,
+        "visit_id": 10,
+        "customer_message": (
+            "My refrigerator smells like something is burning. "
+            "Please send someone urgently."
+        ),
+    }
 
+    result = workflow.invoke(state)
+
+    assert result["current_step"] == "human_handoff"
+    assert result["completed"] is True
+    assert result["requires_human"] is True
+    assert "safety" in result["human_reason"].lower()
+    assert "stop using the appliance" in result["final_message"].lower()
+    assert "keep away" in result["final_message"].lower()

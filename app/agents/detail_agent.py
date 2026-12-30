@@ -1,12 +1,10 @@
+
 from typing import Any
 
 
 class DetailAgent:
     """
     Manages multi-turn appointment detail collection.
-
-    Receives structured information, preserves previously
-    collected details, and asks for missing information.
     """
 
     REQUIRED_FIELDS = {
@@ -16,12 +14,35 @@ class DetailAgent:
         "preferred_time": "What time slot would you prefer?",
     }
 
+    SAFETY_KEYWORDS = [
+        "burning smell",
+        "smell of burning",
+        "smells like something is burning",
+        "something is burning",
+        "burning",
+        "smoke",
+        "sparking",
+        "electric shock",
+        "fire",
+        "जलने की गंध",
+        "धुआं",
+        "चिंगारी",
+        "आग",
+        "करंट",
+    ]
+
+    def detect_safety_issue(self, message: str) -> bool:
+        normalized_message = message.lower().strip()
+
+        return any(
+            keyword in normalized_message
+            for keyword in self.SAFETY_KEYWORDS
+        )
+
     def get_missing_fields(
         self,
         extracted_details: dict[str, Any],
     ) -> list[str]:
-        """Identify appointment details that are still missing."""
-
         missing = []
 
         for field in self.REQUIRED_FIELDS:
@@ -38,8 +59,6 @@ class DetailAgent:
         self,
         extracted_details: dict[str, Any],
     ) -> str | None:
-        """Ask for the next missing appointment detail."""
-
         missing = self.get_missing_fields(extracted_details)
 
         if not missing:
@@ -52,11 +71,6 @@ class DetailAgent:
         existing_details: dict[str, Any],
         new_details: dict[str, Any],
     ) -> dict[str, Any]:
-        """
-        Merge newly collected details without erasing
-        previously collected information with empty values.
-        """
-
         merged = existing_details.copy()
 
         for field in self.REQUIRED_FIELDS:
@@ -77,11 +91,6 @@ class DetailAgent:
         existing_details: dict[str, Any],
         new_details: dict[str, Any],
     ) -> dict[str, Any]:
-        """
-        Process one conversation turn and determine
-        whether another question is required.
-        """
-
         updated_details = self.merge_details(
             existing_details,
             new_details,
@@ -100,8 +109,6 @@ class DetailAgent:
         self,
         extracted_details: dict[str, Any],
     ) -> bool:
-        """Check whether all required details are available."""
-
         return not self.get_missing_fields(extracted_details)
 
 
