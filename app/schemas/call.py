@@ -1,4 +1,3 @@
-
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +15,7 @@ class CallAction(str, Enum):
     RESCHEDULE = "reschedule"
     INVALID = "invalid"
     NO_RESPONSE = "no_response"
+    DO_NOT_CALL = "do_not_call"
 
 
 class CallInput(BaseModel):
